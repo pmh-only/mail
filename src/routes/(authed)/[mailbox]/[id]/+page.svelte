@@ -153,8 +153,8 @@
   )
   const messageBodyClass = $derived(
     density === 'condensed'
-      ? 'space-y-3 p-3 text-[14px] leading-6 text-zinc-200 sm:p-4'
-      : 'space-y-5 p-4 text-[15px] leading-7 text-zinc-200 sm:p-5 sm:leading-8'
+      ? 'p-3 text-[14px] leading-6 whitespace-pre-wrap text-zinc-200 sm:p-4'
+      : 'p-4 text-[15px] leading-7 whitespace-pre-wrap text-zinc-200 sm:p-5 sm:leading-8'
   )
   const messageSectionClass = $derived(
     density === 'condensed'
@@ -1710,13 +1710,7 @@
         }}
       ></iframe>
     {:else}
-      <div class={messageBodyClass}>
-        {#each bodyText(message)
-          .split(/\n{2,}/)
-          .filter(Boolean) as paragraph, index (`${message.id}-${index}`)}
-          <p>{paragraph}</p>
-        {/each}
-      </div>
+      <div class={messageBodyClass}>{bodyText(message)}</div>
     {/if}
 
     {#if attachments.length > 0}

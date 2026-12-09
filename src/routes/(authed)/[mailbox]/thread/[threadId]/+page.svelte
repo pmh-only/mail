@@ -1443,10 +1443,10 @@
                   }}
                 ></iframe>
               {:else}
-                <pre
+                <div
                   class="overflow-x-auto font-sans text-sm leading-relaxed whitespace-pre-wrap text-zinc-300">
                   {msg.textContent || msg.preview || 'No message body available.'}
-                </pre>
+                </div>
               {/if}
 
               {#if msgAttachments.length > 0}

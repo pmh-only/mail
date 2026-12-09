@@ -230,12 +230,8 @@
           ></iframe>
         </div>
       {:else}
-        <div class="space-y-5 text-[15px] leading-8 text-zinc-200">
-          {#each (msg.textContent || msg.preview || 'No message body available.')
-            .split(/\n{2,}/)
-            .filter(Boolean) as paragraph, i (i)}
-            <p>{paragraph}</p>
-          {/each}
+        <div class="text-[15px] leading-8 whitespace-pre-wrap text-zinc-200">
+          {msg.textContent || msg.preview || 'No message body available.'}
         </div>
       {/if}
 
@@ -362,12 +358,8 @@
                   ></iframe>
                 </div>
               {:else}
-                <div class="space-y-4 text-[15px] leading-7 text-zinc-200">
-                  {#each (msg.textContent || msg.preview || 'No message body available.')
-                    .split(/\n{2,}/)
-                    .filter(Boolean) as paragraph, i (i)}
-                    <p>{paragraph}</p>
-                  {/each}
+                <div class="text-[15px] leading-7 whitespace-pre-wrap text-zinc-200">
+                  {msg.textContent || msg.preview || 'No message body available.'}
                 </div>
               {/if}
             </div>

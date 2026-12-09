@@ -232,7 +232,18 @@
   let prevOpen = false
   $effect(() => {
     if (composer.open && !prevOpen && editor) {
-      editor.commands.setContent(composer.initialHtml || '<p></p>')
+      const template = document.createElement('template')
+      template.innerHTML = composer.initialHtml || '<p></p>'
+      for (const filler of template.content.querySelectorAll('br[data-compose-filler]')) {
+        filler.remove()
+      }
+      // Older drafts represented an empty paragraph with a single unmarked <br>.
+      for (const paragraph of template.content.querySelectorAll('p:not([data-compose-line])')) {
+        if (paragraph.childNodes.length === 1 && paragraph.firstChild?.nodeName === 'BR') {
+          paragraph.firstChild.remove()
+        }
+      }
+      editor.commands.setContent(template.innerHTML)
       const focusPosition =
         composer.mode === 'reply' || composer.mode === 'reply-all' ? 'start' : 'end'
       editor.commands.focus(focusPosition)
@@ -299,7 +310,7 @@
     const emailStyles = [
       [
         'p',
-        'margin:0 0 8px;color:#18181b;font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.6'
+        `margin:${markdownMode ? '0 0 8px' : '0'};color:#18181b;font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.6`
       ],
       [
         'h1',
@@ -337,8 +348,14 @@
         element.style.cssText = `${style};${element.style.cssText}`
       }
     }
-    for (const paragraph of template.content.querySelectorAll('p:empty')) {
-      paragraph.append(document.createElement('br'))
+    for (const paragraph of template.content.querySelectorAll('p')) {
+      if (!markdownMode) paragraph.setAttribute('data-compose-line', '')
+      if (paragraph.matches(':empty') || (!markdownMode && paragraph.lastChild?.nodeName === 'BR')) {
+        // Email clients need a filler to render a blank line at the end of a block.
+        const filler = document.createElement('br')
+        if (!markdownMode) filler.setAttribute('data-compose-filler', '')
+        paragraph.append(filler)
+      }
     }
     return template.innerHTML
   }
@@ -2254,7 +2271,7 @@
   }
 
   :global(.composer-editor-wrap .ProseMirror p) {
-    margin: 0 0 8px;
+    margin: 0;
   }
 
   :global(.composer-editor-wrap .ProseMirror h1) {

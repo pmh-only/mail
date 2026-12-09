@@ -11,6 +11,8 @@ PostgreSQL and performed by the worker, so closing the browser does not cancel a
 - The WYSIWYG editor supports headings, inline formatting, lists, alignment, links, rich text, and
   Markdown input. Its light message canvas and email-safe inline styles keep the draft appearance
   consistent with the delivered message.
+- In the rich-text editor, Enter starts a paragraph and Shift+Enter inserts a line break. Both use
+  the same line spacing in the composer and in the delivered HTML and plain-text bodies.
 - Drafts are saved every 30 seconds, when explicitly minimized or closed, and on browser unload when
   possible. Drafts retain recipients, attachments, sender, and OpenPGP choices.
 - Recipient warnings flag suspicious or duplicated addressing before delivery.

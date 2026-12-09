@@ -53,6 +53,23 @@ test('wraps HTML fragments and creates a plain-text alternative', () => {
   assert.equal(body.text, 'Hello mail.\n\nSecond line.')
 })
 
+test('preserves the same plain-text line spacing for compose paragraphs and soft breaks', () => {
+  const first = '<p data-compose-line>First</p>'
+  const second = '<p data-compose-line>Second</p>'
+  const blank = '<p data-compose-line><br data-compose-filler></p>'
+
+  assert.equal(outgoingMessageBody(first + second).text, 'First\nSecond')
+  assert.equal(
+    outgoingMessageBody('<p data-compose-line>First<br>Second</p>').text,
+    'First\nSecond'
+  )
+  assert.equal(outgoingMessageBody(first + blank + second).text, 'First\n\nSecond')
+  assert.equal(
+    outgoingMessageBody('<p data-compose-line>First<br><br>Second</p>').text,
+    'First\n\nSecond'
+  )
+})
+
 test('preserves complete HTML documents', () => {
   const html = '<html><body><p>Complete</p></body></html>'
   assert.deepEqual(outgoingMessageBody(html), { html, text: 'Complete' })

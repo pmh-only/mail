@@ -3,6 +3,7 @@ import { env } from '$lib/server/env-private'
 import { ensureSeenFlag, isAlwaysReadMailbox } from '../mailbox'
 import { contactDisplay, normalizeEmail, parseAddressFields, type ContactInput } from './contacts'
 import { normalizeFilterConditions, type FilterConditionSet } from '$lib/filter-conditions'
+import { outgoingMessageBody } from './outgoing-message'
 import { DEFAULT_QUIET_HOURS, type QuietHoursConfig } from './quiet-hours'
 import { SharedMessageReads } from './shared-message-reads'
 
@@ -1841,7 +1842,7 @@ export async function sendDemoMessage(payload: {
   attachments: Array<{ name: string; contentType: string; contentBase64: string; size: number }>
 }) {
   const receivedAt = new Date()
-  const textContent = stripHtml(payload.html ?? '') || payload.subject
+  const textContent = outgoingMessageBody(payload.html).text?.trim() || payload.subject
   const messageId = `<demo-sent-${randomUUID()}@mail.local>`
   const threadId = payload.inReplyTo ?? messageId
   const message: DemoMailRow = {
