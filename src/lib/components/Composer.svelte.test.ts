@@ -353,25 +353,39 @@ describe('Composer', () => {
     expect(notifyMailboxStateChanged).toHaveBeenCalledWith('message-scheduled')
   })
 
-  it('preserves blank paragraphs when sending', async () => {
-    const user = userEvent.setup()
-    resetComposer({ initialHtml: '<p>First line</p><p></p><p>Second line</p>' })
-    vi.mocked(fetch).mockImplementation((input, init) => {
-      if (String(input) === '/api/send') return Promise.resolve(Response.json({ jobId: 4 }))
-      return defaultFetch(input, init)
-    })
-    render(Composer)
+  it.each(['<p data-compose-line><br data-compose-filler></p>', '<p><br></p>'])(
+    'preserves blank paragraphs and soft breaks when sending a reopened draft (%#)',
+    async (emptyParagraph) => {
+      const user = userEvent.setup()
+      resetComposer({
+        initialHtml: `<p>First line<br>Soft break</p>${emptyParagraph}<p>Second paragraph</p>`
+      })
+      vi.mocked(fetch).mockImplementation((input, init) => {
+        if (String(input) === '/api/send') return Promise.resolve(Response.json({ jobId: 4 }))
+        return defaultFetch(input, init)
+      })
+      render(Composer)
 
-    await user.click(screen.getByRole('button', { name: 'Send' }))
+      await user.click(screen.getByRole('button', { name: 'Send' }))
 
-    const sendRequest = vi
-      .mocked(fetch)
-      .mock.calls.find(([input]) => String(input) === '/api/send')?.[1]
-    const payload = JSON.parse(String(sendRequest?.body)) as { html: string }
-    expect(payload.html).toContain(
-      '<p style="margin: 0px 0px 8px; color: rgb(24, 24, 27); font-family: Arial, Helvetica, sans-serif; font-size: 14px; line-height: 1.6;"><br></p>'
-    )
-  })
+      const sendRequest = vi
+        .mocked(fetch)
+        .mock.calls.find(([input]) => String(input) === '/api/send')?.[1]
+      const payload = JSON.parse(String(sendRequest?.body)) as { html: string }
+      const template = document.createElement('template')
+      template.innerHTML = payload.html
+      const [first, blank, last] =
+        template.content.querySelectorAll<HTMLParagraphElement>('p[data-compose-line]')
+      expect(first.innerHTML).toBe('First line<br>Soft break')
+      expect(blank.innerHTML).toBe('<br data-compose-filler="">')
+      expect(last.textContent).toBe('Second paragraph')
+      expect([first, blank, last].map((paragraph) => paragraph.style.margin)).toEqual([
+        '0px',
+        '0px',
+        '0px'
+      ])
+    }
+  )
 
   it('shows a server send failure in the error dialog', async () => {
     const user = userEvent.setup()

@@ -19,6 +19,8 @@ IMAP operation for the worker.
 - Move between messages with the toolbar, keyboard shortcuts, or the three-pane layout.
 - Open a thread to expand its messages, extract AI actions, and keep a private thread note that is
   never sent to participants.
+- Plain-text bodies preserve line breaks, blank lines, and indentation in individual messages,
+  threads, and public shares.
 
 ## Message actions
 

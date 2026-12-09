@@ -42,6 +42,17 @@ export function outgoingMessageBody(value: string | null | undefined) {
   const html = hasHtmlElement
     ? fragment
     : `<!doctype html><html><head><meta charset="utf-8"></head><body>${fragment}</body></html>`
-  const text = convert(html, { wordwrap: 120 }).trim() || ' '
+  const text =
+    convert(html, {
+      wordwrap: 120,
+      selectors: [
+        {
+          selector: 'p[data-compose-line]',
+          format: 'block',
+          options: { leadingLineBreaks: 1, trailingLineBreaks: 1 }
+        },
+        { selector: 'br[data-compose-filler]', format: 'skip' }
+      ]
+    }).trim() || ' '
   return { html, text }
 }
