@@ -61,8 +61,9 @@ with an allowed type and scope. Read
 [CONTRIBUTING.md](https://github.com/pmh-only/mail/blob/main/CONTRIBUTING.md) and complete the pull
 request template before submitting changes.
 
-Pull request labeling runs are serialized per PR. Size labeling preserves the current correct size
-label and tolerates already-removed stale labels, avoiding races when label events trigger more runs.
+Pull request labeling starts when a PR's CI run starts and is serialized per PR. In **Actions >
+Label pull requests > Run workflow**, enter an open PR number to reapply its labels manually. The
+workflow reads the base repository's labeling rules and does not check out code from the PR.
 
 ## Dependency compatibility
 
