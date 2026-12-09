@@ -1,21 +1,75 @@
 name: Label pull requests
 
 on:
-  pull_request_target:
-    types: [opened, reopened, synchronize, labeled, unlabeled, ready_for_review]
+  workflow_run:
+    workflows: [CI]
+    types: [in_progress]
+  workflow_dispatch:
+    inputs:
+      pull-request:
+        description: Open pull request number to re-label
+        type: number
+        required: true
 
-permissions:
-  contents: read
-  issues: write
-  pull-requests: write
-
-concurrency:
-  group: labeler-${{ github.event.pull_request.number }}
-  cancel-in-progress: false
+permissions: {}
 
 jobs:
-  label:
+  resolve:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.event == 'pull_request'
     runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+    outputs:
+      pull-requests: ${{ steps.find.outputs.result }}
+    steps:
+      - name: Find open pull requests
+        id: find
+        uses: actions/github-script@v9
+        with:
+          script: |
+            if (context.eventName === 'workflow_dispatch') {
+              const number = Number(context.payload.inputs['pull-request']);
+              if (!Number.isSafeInteger(number) || number <= 0) {
+                throw new Error('Enter a positive pull request number.');
+              }
+              const { data: pr } = await github.rest.pulls.get({
+                ...context.repo,
+                pull_number: number,
+              });
+              if (pr.state !== 'open') throw new Error(`Pull request #${number} is closed.`);
+              return [number];
+            }
+
+            // Fork CI runs can have an empty workflow_run.pull_requests array.
+            const run = context.payload.workflow_run;
+            const head = run.head_repository;
+            if (!head || !run.head_branch) return [];
+            const pullRequests = await github.paginate(github.rest.pulls.list, {
+              ...context.repo,
+              state: 'open',
+              head: `${head.owner.login}:${run.head_branch}`,
+            });
+            return pullRequests
+              .filter((pr) => pr.head.repo?.id === head.id && pr.head.sha === run.head_sha)
+              .map((pr) => pr.number);
+
+  label:
+    needs: resolve
+    if: needs.resolve.outputs.pull-requests != '[]'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        pull-request: ${{ fromJSON(needs.resolve.outputs.pull-requests) }}
+    concurrency:
+      group: labeler-${{ matrix.pull-request }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    env:
+      PULL_REQUEST_NUMBER: ${{ matrix.pull-request }}
     steps:
       - name: Create required labels
         uses: actions/github-script@v9
@@ -43,12 +97,17 @@ jobs:
                 await github.rest.issues.getLabel({ ...context.repo, name });
               } catch (error) {
                 if (error.status !== 404) throw error;
-                await github.rest.issues.createLabel({
-                  ...context.repo,
-                  name,
-                  color,
-                  description,
-                });
+                try {
+                  await github.rest.issues.createLabel({
+                    ...context.repo,
+                    name,
+                    color,
+                    description,
+                  });
+                } catch (createError) {
+                  if (createError.status !== 422) throw createError;
+                  await github.rest.issues.getLabel({ ...context.repo, name });
+                }
               }
             }
 
@@ -57,15 +116,17 @@ jobs:
         with:
           repo-token: ${{ secrets.GITHUB_TOKEN }}
           configuration-path: .github/labeler.yml
+          pr-number: ${{ matrix.pull-request }}
           sync-labels: true
 
       - name: Apply pull request size label
         uses: actions/github-script@v9
         with:
           script: |
+            const number = Number(process.env.PULL_REQUEST_NUMBER);
             const pullRequest = await github.rest.pulls.get({
               ...context.repo,
-              pull_number: context.issue.number,
+              pull_number: number,
             });
             const changedLines = pullRequest.data.additions + pullRequest.data.deletions;
             const size = changedLines < 10 ? 'size: XS'
@@ -81,7 +142,7 @@ jobs:
               try {
                 await github.rest.issues.removeLabel({
                   ...context.repo,
-                  issue_number: context.issue.number,
+                  issue_number: number,
                   name,
                 });
               } catch (error) {
@@ -94,7 +155,7 @@ jobs:
             )) {
               await github.rest.issues.addLabels({
                 ...context.repo,
-                issue_number: context.issue.number,
+                issue_number: number,
                 labels: [size],
               });
             }
@@ -105,7 +166,7 @@ jobs:
           script: |
             const pullRequest = await github.rest.pulls.get({
               ...context.repo,
-              pull_number: context.issue.number,
+              pull_number: Number(process.env.PULL_REQUEST_NUMBER),
             });
             const labels = pullRequest.data.labels.map((label) =>
               typeof label === 'string' ? label : label.name
