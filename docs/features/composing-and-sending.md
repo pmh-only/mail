@@ -8,7 +8,7 @@ PostgreSQL and performed by the worker, so closing the browser does not cancel a
 - Address fields validate To, CC, and BCC recipients and suggest contacts and contact groups.
 - Advanced mode can select an SMTP sender, set a display name, add CC/BCC, choose a signature,
   insert a template, use AI, and configure OpenPGP.
-- Use **Message format** in the toolbar to choose **Text**, **HTML**, or **Markdown** in either
+- Use **Message format** beside the subject to choose **Text**, **HTML**, or **Markdown** in either
   composer layout. Text sends plain text, preserving line breaks and treating markup literally.
   HTML is the default and provides a rich-text toolbar. Markdown sends formatted HTML and saves
   the converted HTML in drafts.
