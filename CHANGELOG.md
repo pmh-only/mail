@@ -1,5 +1,18 @@
 # Changelog
 
+## [4.2.0](https://github.com/pmh-only/mail/compare/v4.1.0...v4.2.0) (2026-12-10)
+
+
+### Features
+
+* **compose:** add message format selector ([3e16d70](https://github.com/pmh-only/mail/commit/3e16d70e9a46a547d8445107b4bdcb5783841031))
+
+
+### Bug Fixes
+
+* **ci:** restore pull request labeling ([247a14d](https://github.com/pmh-only/mail/commit/247a14dbef84e7702a28882b7913d4744c38f40b))
+* **mail:** preserve message line spacing ([f21ef56](https://github.com/pmh-only/mail/commit/f21ef56ef16657e0ebf86e8a4a8077b9eb5c0d39))
+
 ## [4.1.0](https://github.com/pmh-only/mail/compare/v4.0.1...v4.1.0) (2026-11-12)
 
 
