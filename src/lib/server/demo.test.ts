@@ -557,6 +557,15 @@ describe('demo mode shares, attachments, and sending', () => {
     })
     assert.equal(fallback.textContent, 'Fallback subject')
     assert.equal(fallback.htmlContent, null)
+
+    const plain = await sendDemoMessage({
+      to: '',
+      subject: 'Text message',
+      html: '<pre data-compose-text><span>  First\n\nSecond</span></pre>',
+      attachments: []
+    })
+    assert.equal(plain.textContent, '  First\n\nSecond')
+    assert.equal(plain.htmlContent, null)
   })
 
   it('handles non-Korean AI output and configuration values that do not update settings', () => {

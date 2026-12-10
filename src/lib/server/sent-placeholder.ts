@@ -114,13 +114,14 @@ export function createSentPlaceholder(
 
 export function sentPlaceholderDetail(placeholder: SentPlaceholder, job: SentPlaceholderJob) {
   const payload = parseSentPlaceholderPayload(job)
-  const htmlContent = typeof payload?.html === 'string' ? payload.html : null
-  const textContent = outgoingMessageBody(htmlContent).text?.trim() || placeholder.subject
+  const html = typeof payload?.html === 'string' ? payload.html : null
+  const body = outgoingMessageBody(html)
+  const textContent = body.text?.trim() ? body.text : placeholder.subject
 
   return {
     ...placeholder,
     textContent,
-    htmlContent,
+    htmlContent: body.text !== undefined && !body.html ? null : html,
     replyTo: null,
     inReplyTo: typeof payload?.inReplyTo === 'string' ? payload.inReplyTo : null,
     references: typeof payload?.inReplyTo === 'string' ? payload.inReplyTo : null,

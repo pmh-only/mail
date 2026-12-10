@@ -1842,7 +1842,9 @@ export async function sendDemoMessage(payload: {
   attachments: Array<{ name: string; contentType: string; contentBase64: string; size: number }>
 }) {
   const receivedAt = new Date()
-  const textContent = outgoingMessageBody(payload.html).text?.trim() || payload.subject
+  const html = payload.html ?? null
+  const body = outgoingMessageBody(html)
+  const textContent = body.text?.trim() ? body.text : payload.subject
   const messageId = `<demo-sent-${randomUUID()}@mail.local>`
   const threadId = payload.inReplyTo ?? messageId
   const message: DemoMailRow = {
@@ -1859,7 +1861,7 @@ export async function sendDemoMessage(payload: {
     receivedAt,
     threadId,
     textContent,
-    htmlContent: payload.html ?? null,
+    htmlContent: body.text !== undefined && !body.html ? null : html,
     replyTo: 'demo@example.com',
     inReplyTo: payload.inReplyTo ?? null,
     references: payload.inReplyTo ?? null,

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'vitest'
 import nodemailer from 'nodemailer'
 import { simpleParser } from 'mailparser'
+import { appendPublicAttachmentLinks } from '../public-attachments.ts'
 import { addEmailTrackingPixel } from './email-tracking.ts'
 import {
   outgoingListHeaders,
@@ -51,6 +52,30 @@ test('wraps HTML fragments and creates a plain-text alternative', () => {
   assert.match(body.html ?? '', /^<!doctype html><html>/i)
   assert.match(body.html ?? '', /<body><p>Hello/)
   assert.equal(body.text, 'Hello mail.\n\nSecond line.')
+})
+
+test('sends Text mode as plain text, preserving literal markup, white space, and download links', async () => {
+  const fragment =
+    '<pre data-compose-text><span>\n  &lt;b&gt;**Literal**&lt;/b&gt;\n\nNext</span></pre>'
+  assert.deepEqual(outgoingMessageBody(fragment), { text: '\n  <b>**Literal**</b>\n\nNext' })
+  assert.deepEqual(outgoingMessageBody('<pre data-compose-text></pre>'), { text: ' ' })
+  assert.ok(outgoingMessageBody('<pre>Regular code block</pre>').html)
+  assert.ok(outgoingMessageBody('</ignored>').html)
+
+  const withLink = appendPublicAttachmentLinks(fragment, 'https://mail.example.com', [
+    { token: 'download', name: 'File.txt', contentType: 'text/plain', size: 12 }
+  ])
+  const transport = nodemailer.createTransport({ streamTransport: true, buffer: true })
+  const delivered = await transport.sendMail({
+    from: 'sender@example.com',
+    to: 'recipient@example.com',
+    subject: 'Plain-text test',
+    ...outgoingMessageBody(withLink)
+  })
+  const parsed = await simpleParser(delivered.message)
+  assert.equal(parsed.html, false)
+  assert.match(parsed.text ?? '', /^\r?\n  <b>\*\*Literal\*\*<\/b>\r?\n\r?\nNext/)
+  assert.match(parsed.text ?? '', /https:\/\/mail\.example\.com\/attachments\/download/)
 })
 
 test('preserves the same plain-text line spacing for compose paragraphs and soft breaks', () => {

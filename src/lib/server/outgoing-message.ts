@@ -36,7 +36,18 @@ export function outgoingMessageBody(value: string | null | undefined) {
   const fragment = value?.trim()
   if (!fragment) return {}
 
-  const hasHtmlElement = parseDocument(fragment).children.some(
+  const { children } = parseDocument(fragment)
+  const firstBlock = children[0]
+  if (
+    firstBlock?.type === 'tag' &&
+    firstBlock.name === 'pre' &&
+    'data-compose-text' in firstBlock.attribs
+  ) {
+    // Public attachment links can follow the plain-text block in the stored fragment.
+    return { text: convert(fragment, { wordwrap: false }) || ' ' }
+  }
+
+  const hasHtmlElement = children.some(
     (node) => 'name' in node && node.name.toLowerCase() === 'html'
   )
   const html = hasHtmlElement
