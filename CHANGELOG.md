@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.2.1](https://github.com/pmh-only/mail/compare/v4.2.0...v4.2.1) (2026-12-10)
+
+
+### Bug Fixes
+
+* **compose:** keep message format controls visible ([b03170e](https://github.com/pmh-only/mail/commit/b03170e8b782acbc4be50c2fda4486392dcf1bf7))
+
 ## [4.2.0](https://github.com/pmh-only/mail/compare/v4.1.0...v4.2.0) (2026-12-10)
 
 
