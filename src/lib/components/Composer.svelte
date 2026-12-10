@@ -690,11 +690,6 @@
     showLinkInput = false
   }
 
-  function handleBodyFormatChange(value: SelectValue) {
-    const format = bodyFormats.find((option) => option.value === value)
-    if (format) setBodyFormat(format.value)
-  }
-
   function setComposeLayout(layout: 'simple' | 'advanced') {
     if (layout === composeLayout) return
     composeLayout = layout
@@ -1504,14 +1499,32 @@
       {/if}
 
       <!-- Subject -->
-      <div class="flex items-center px-4">
+      <div class="flex items-center gap-3 px-4">
         <input
           type="text"
           bind:value={composer.subject}
           placeholder="Subject"
           aria-label="Subject"
-          class="app-transparent-field flex-1 py-2.5 text-sm text-zinc-200 placeholder:text-zinc-600 focus:outline-none"
+          class="app-transparent-field min-w-0 flex-1 py-2.5 text-sm text-zinc-200 placeholder:text-zinc-600 focus:outline-none"
         />
+        <fieldset class="flex shrink-0 items-center gap-0.5 rounded-lg border border-white/10 bg-black/15 p-0.5">
+          <legend class="sr-only">Message format</legend>
+          {#each bodyFormats as { value, label } (value)}
+            <label>
+              <input
+                type="radio"
+                name="composer-body-format"
+                {value}
+                checked={bodyFormat === value}
+                onchange={() => setBodyFormat(value)}
+                class="peer sr-only"
+              />
+              <span
+                class="block cursor-pointer rounded-md px-2 py-1 text-xs leading-5 font-medium text-zinc-400 transition hover:bg-white/6 hover:text-zinc-100 peer-checked:bg-white/12 peer-checked:text-zinc-100 peer-focus-visible:outline-2 peer-focus-visible:outline-sky-400"
+              >{label}</span>
+            </label>
+          {/each}
+        </fieldset>
       </div>
 
       {#if isAdvancedLayout}
@@ -1563,18 +1576,10 @@
     </div>
 
     <!-- Toolbar -->
-    <div
-      class="app-glass-field flex shrink-0 flex-wrap items-center gap-0.5 border-b border-white/8 px-2 py-1.5"
-    >
-      <CustomSelect
-        id="composer-body-format"
-        ariaLabel="Message format"
-        value={bodyFormat}
-        options={bodyFormats}
-        onchange={handleBodyFormatChange}
-        class="mr-2"
-      />
-      {#if bodyFormat === 'html'}
+    {#if bodyFormat === 'html'}
+      <div
+        class="app-glass-field flex shrink-0 flex-wrap items-center gap-0.5 border-b border-white/8 px-2 py-1.5"
+      >
         <!-- Undo / Redo -->
         <button
           type="button"
@@ -1756,9 +1761,8 @@
         >
           <AlignJustify size={14} />
         </button>
-      {/if}
-
-    </div>
+      </div>
+    {/if}
 
     <!-- Link input bar -->
     {#if showLinkInput}

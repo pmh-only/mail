@@ -134,8 +134,7 @@ function defaultFetch(input: RequestInfo | URL, init?: RequestInit) {
 }
 
 async function selectFormat(user: ReturnType<typeof userEvent.setup>, name: string) {
-  await user.click(screen.getByRole('combobox', { name: 'Message format' }))
-  await user.click(screen.getByRole('option', { name }))
+  await user.click(screen.getByRole('radio', { name }))
 }
 
 describe('Composer', () => {
