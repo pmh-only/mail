@@ -38,7 +38,6 @@
     Sparkles,
     Clock3,
     ChevronDown,
-    Braces,
     ShieldCheck,
     LockKeyhole,
     KeyRound
@@ -101,8 +100,9 @@
   let loadingTemplates = $state(false)
   let showTemplateMenu = $state(false)
   let showAiMenu = $state(false)
-  let markdownMode = $state(false)
-  let markdownSource = $state('')
+  let bodyFormat = $state<BodyFormat>('html')
+  let bodySource = $state('')
+  let sourceFromEditor: string | null = null
   let loadingSmtpServers = $state(false)
   let loadingOpenPgp = $state(false)
   let openPgpKeyEmails = $state<string[]>([])
@@ -117,6 +117,12 @@
   }
 
   type RewriteMode = 'concise' | 'formal' | 'friendly'
+  type BodyFormat = 'text' | 'html' | 'markdown'
+  const bodyFormats = [
+    { value: 'text', label: 'Text' },
+    { value: 'html', label: 'HTML' },
+    { value: 'markdown', label: 'Markdown' }
+  ] satisfies { value: BodyFormat; label: string }[]
   type OpenPgpKeyCandidate = {
     email: string
     fingerprint: string
@@ -234,6 +240,11 @@
     if (composer.open && !prevOpen && editor) {
       const template = document.createElement('template')
       template.innerHTML = composer.initialHtml || '<p></p>'
+      // A saved Text draft has the complete message, including any edited reply or forward quote.
+      const firstBlock = template.content.firstElementChild
+      bodyFormat = firstBlock?.matches('pre[data-compose-text]') ? 'text' : 'html'
+      bodySource = bodyFormat === 'text' ? (firstBlock?.textContent ?? '') : ''
+      sourceFromEditor = null
       for (const filler of template.content.querySelectorAll('br[data-compose-filler]')) {
         filler.remove()
       }
@@ -243,10 +254,12 @@
           paragraph.firstChild.remove()
         }
       }
-      editor.commands.setContent(template.innerHTML)
-      const focusPosition =
-        composer.mode === 'reply' || composer.mode === 'reply-all' ? 'start' : 'end'
-      editor.commands.focus(focusPosition)
+      if (bodyFormat === 'html') {
+        editor.commands.setContent(template.innerHTML)
+        const focusPosition =
+          composer.mode === 'reply' || composer.mode === 'reply-all' ? 'start' : 'end'
+        editor.commands.focus(focusPosition)
+      }
       showCc = !!composer.cc
       showBcc = !!composer.bcc
       sendLaterAt = ''
@@ -272,8 +285,6 @@
       pendingSendWarnings = []
       void loadTemplates()
       void loadSmtpServers()
-      markdownMode = false
-      markdownSource = ''
     }
     if (!composer.open && prevOpen) {
       lastSavedContent = ''
@@ -281,8 +292,9 @@
       closeComposerMenus()
       droppedAttachmentFiles = null
       pendingSendWarnings = []
-      markdownMode = false
-      markdownSource = ''
+      bodyFormat = 'html'
+      bodySource = ''
+      sourceFromEditor = null
     }
     prevOpen = composer.open
   })
@@ -300,17 +312,28 @@
   }
 
   function currentHtml() {
-    const html = markdownMode ? markdownToHtml(markdownSource) : (editor?.getHTML() ?? '<p></p>')
-    return serializeEmailHtml(html)
+    if (bodyFormat === 'text') {
+      const block = document.createElement('pre')
+      block.setAttribute('data-compose-text', '')
+      block.style.cssText = 'margin:0;font:inherit;white-space:pre-wrap;overflow-wrap:anywhere'
+      // A child element keeps HTML parsers from dropping the first newline in <pre>.
+      const content = document.createElement('span')
+      content.textContent = bodySource
+      block.append(content)
+      return block.outerHTML
+    }
+    const markdown = bodyFormat === 'markdown'
+    const html = markdown ? markdownToHtml(bodySource) : (editor?.getHTML() ?? '<p></p>')
+    return serializeEmailHtml(html, markdown)
   }
 
-  function serializeEmailHtml(html: string) {
+  function serializeEmailHtml(html: string, markdown: boolean) {
     const template = document.createElement('template')
     template.innerHTML = html
     const emailStyles = [
       [
         'p',
-        `margin:${markdownMode ? '0 0 8px' : '0'};color:#18181b;font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.6`
+        `margin:${markdown ? '0 0 8px' : '0'};color:#18181b;font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.6`
       ],
       [
         'h1',
@@ -349,11 +372,11 @@
       }
     }
     for (const paragraph of template.content.querySelectorAll('p')) {
-      if (!markdownMode) paragraph.setAttribute('data-compose-line', '')
-      if (paragraph.matches(':empty') || (!markdownMode && paragraph.lastChild?.nodeName === 'BR')) {
+      if (!markdown) paragraph.setAttribute('data-compose-line', '')
+      if (paragraph.matches(':empty') || (!markdown && paragraph.lastChild?.nodeName === 'BR')) {
         // Email clients need a filler to render a blank line at the end of a block.
         const filler = document.createElement('br')
-        if (!markdownMode) filler.setAttribute('data-compose-filler', '')
+        if (!markdown) filler.setAttribute('data-compose-filler', '')
         paragraph.append(filler)
       }
     }
@@ -529,6 +552,7 @@
 
   async function selectSignature(profile: SignatureProfile | null) {
     if (!editor) return
+    setBodyFormat('html')
 
     const currentHtml = editor.getHTML()
     let nextHtml = currentHtml
@@ -635,34 +659,44 @@
 
   function insertTemplate(template: MessageTemplate) {
     if (!editor) return
-    if (markdownMode) {
-      editor.commands.setContent(markdownToHtml(markdownSource))
-      markdownMode = false
-    }
+    setBodyFormat('html')
     if (template.subject && !composer.subject.trim()) composer.subject = template.subject
     editor.chain().focus().insertContent(template.html).run()
     showTemplateMenu = false
     void saveDraft()
   }
 
-  function toggleMarkdownMode() {
-    if (!editor) return
-
-    if (markdownMode) {
-      editor.commands.setContent(markdownToHtml(markdownSource))
-      editor.commands.focus('end')
-      markdownMode = false
-      return
+  function setBodyFormat(format: BodyFormat) {
+    if (!editor || format === bodyFormat) return
+    if (format === 'html' && bodySource !== sourceFromEditor) {
+      if (bodyFormat === 'markdown') {
+        editor.commands.setContent(markdownToHtml(bodySource))
+      } else {
+        // Insert each line as text to keep markup literal and preserve empty lines and spaces.
+        editor.commands.setContent({
+          type: 'doc',
+          content: bodySource.split('\n').map((line) => ({
+            type: 'paragraph',
+            content: line ? [{ type: 'text', text: line }] : []
+          }))
+        })
+      }
+    } else if (bodyFormat === 'html') {
+      bodySource = editor.getText({ blockSeparator: format === 'text' ? '\n' : '\n\n' })
+      sourceFromEditor = bodySource
     }
 
-    markdownSource = editor.getText({ blockSeparator: '\n\n' })
-    markdownMode = true
+    bodyFormat = format
     showLinkInput = false
+  }
+
+  function handleBodyFormatChange(value: SelectValue) {
+    const format = bodyFormats.find((option) => option.value === value)
+    if (format) setBodyFormat(format.value)
   }
 
   function setComposeLayout(layout: 'simple' | 'advanced') {
     if (layout === composeLayout) return
-    if (layout === 'simple' && markdownMode) toggleMarkdownMode()
     composeLayout = layout
     if (layout === 'advanced') void loadOpenPgpStatus()
     showLinkInput = false
@@ -699,10 +733,7 @@
     clearAiPreview()
 
     try {
-      if (markdownMode) {
-        editor.commands.setContent(markdownToHtml(markdownSource))
-        markdownMode = false
-      }
+      setBodyFormat('html')
 
       const currentHtml = editor.getHTML()
       const { editableHtml, quotedHtml } = splitQuotedHtml(currentHtml)
@@ -1535,7 +1566,15 @@
     <div
       class="app-glass-field flex shrink-0 flex-wrap items-center gap-0.5 border-b border-white/8 px-2 py-1.5"
     >
-      {#if !markdownMode}
+      <CustomSelect
+        id="composer-body-format"
+        ariaLabel="Message format"
+        value={bodyFormat}
+        options={bodyFormats}
+        onchange={handleBodyFormatChange}
+        class="mr-2"
+      />
+      {#if bodyFormat === 'html'}
         <!-- Undo / Redo -->
         <button
           type="button"
@@ -1719,18 +1758,6 @@
         </button>
       {/if}
 
-      <div class="mx-1 h-4 w-px bg-white/10"></div>
-
-      <button
-        type="button"
-        aria-label={markdownMode ? 'Switch to rich text mode' : 'Switch to markdown mode'}
-        aria-pressed={markdownMode}
-        onclick={toggleMarkdownMode}
-        class={btnClass(markdownMode)}
-        data-app-tooltip="Markdown mode"
-      >
-        <Braces size={14} />
-      </button>
     </div>
 
     <!-- Link input bar -->
@@ -1774,21 +1801,26 @@
     <div
       class="composer-editor-wrap relative min-h-0 flex-1 overflow-x-hidden overflow-y-auto bg-white"
     >
-      {#if markdownMode}
+      {#if bodyFormat === 'markdown'}
         <div
           class="composer-markdown-banner border-b border-amber-500/25 bg-amber-50 px-4 py-2 text-xs"
         >
-          Markdown mode sends and saves converted HTML. Switching from rich text starts from plain
-          text, so some existing formatting may not be preserved.
+          Markdown mode sends and saves converted HTML. Switching from HTML starts with the text
+          of the message.
         </div>
+      {/if}
+      {#if bodyFormat !== 'html'}
         <textarea
-          bind:value={markdownSource}
-          aria-label="Markdown message body"
-          class="composer-markdown-source app-transparent-field min-h-[180px] w-full resize-none p-4 font-mono text-sm leading-6 focus:outline-none"
-          placeholder="Write markdown, e.g. **bold**, [link](https://example.com), - lists, > quotes"
+          bind:value={bodySource}
+          aria-label={bodyFormat === 'text' ? 'Plain text message body' : 'Markdown message body'}
+          class="composer-body-source app-transparent-field min-h-[180px] w-full resize-none p-4 text-sm leading-6 focus:outline-none"
+          class:font-mono={bodyFormat === 'markdown'}
+          placeholder={bodyFormat === 'text'
+            ? 'Write your message'
+            : 'Write markdown, e.g. **bold**, [link](https://example.com), - lists, > quotes'}
         ></textarea>
       {/if}
-      <div class="h-full" class:hidden={markdownMode} bind:this={editorEl}></div>
+      <div class="h-full" class:hidden={bodyFormat !== 'html'} bind:this={editorEl}></div>
 
       {#if isAttachmentDragActive}
         <div
@@ -2365,7 +2397,7 @@
     color: #78350f;
   }
 
-  .composer-markdown-source {
+  .composer-body-source {
     color: #18181b;
   }
 

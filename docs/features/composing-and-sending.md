@@ -8,9 +8,12 @@ PostgreSQL and performed by the worker, so closing the browser does not cancel a
 - Address fields validate To, CC, and BCC recipients and suggest contacts and contact groups.
 - Advanced mode can select an SMTP sender, set a display name, add CC/BCC, choose a signature,
   insert a template, use AI, and configure OpenPGP.
-- The WYSIWYG editor supports headings, inline formatting, lists, alignment, links, rich text, and
-  Markdown input. Its light message canvas and email-safe inline styles keep the draft appearance
-  consistent with the delivered message.
+- Use **Message format** in the toolbar to choose **Text**, **HTML**, or **Markdown** in either
+  composer layout. Text sends plain text, preserving line breaks and treating markup literally.
+  HTML is the default and provides a rich-text toolbar. Markdown sends formatted HTML and saves
+  the converted HTML in drafts.
+- Switching from HTML to Text or Markdown starts with the message's text. Switching back without
+  editing keeps the original HTML formatting. Saved Text drafts reopen in Text mode.
 - In the rich-text editor, Enter starts a paragraph and Shift+Enter inserts a line break. Both use
   the same line spacing in the composer and in the delivered HTML and plain-text bodies.
 - Drafts are saved every 30 seconds, when explicitly minimized or closed, and on browser unload when

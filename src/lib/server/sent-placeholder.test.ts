@@ -21,7 +21,9 @@ import {
 } from './sent-placeholder.ts'
 
 beforeEach(() => {
-  state.outgoingMessageBody.mockReset().mockReturnValue({ text: 'Converted message' })
+  state.outgoingMessageBody
+    .mockReset()
+    .mockImplementation((html: string | null) => ({ html, text: 'Converted message' }))
   state.outgoingSenderAddress.mockReset().mockReturnValue('sender@example.com')
   state.sendStatusFromJobStatus
     .mockReset()
@@ -71,6 +73,16 @@ test('builds a Sent placeholder with a UI-only ID and live sending status', () =
   const detail = sentPlaceholderDetail(placeholder, job)
   assert.equal(detail.textContent, 'Converted message')
   assert.equal(detail.htmlContent, '<p>Hello <strong>there</strong></p>')
+
+  state.outgoingMessageBody.mockReturnValue({ text: '  Plain text\n\nNext' })
+  const plain = sentPlaceholderDetail(placeholder, {
+    ...job,
+    payload: JSON.stringify({
+      html: '<pre data-compose-text><span>  Plain text\n\nNext</span></pre>'
+    })
+  })
+  assert.equal(plain.htmlContent, null)
+  assert.equal(plain.textContent, '  Plain text\n\nNext')
 })
 
 test('selects a configured SMTP server and validates placeholder input', async () => {

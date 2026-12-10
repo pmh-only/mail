@@ -29,9 +29,19 @@ vi.mock('@tiptap/extension-text-align', () => ({
 vi.mock('@tiptap/core', () => ({
   Editor: class {
     commands = {
-      setContent: (value: string) => {
-        editorState.html = value
-        editorState.calls.push(`setContent:${value}`)
+      setContent: (value: string | { content: { content: { text: string }[] }[] }) => {
+        const html =
+          typeof value === 'string'
+            ? value
+            : value.content
+                .map(({ content }) => {
+                  const paragraph = document.createElement('p')
+                  paragraph.textContent = content.map(({ text }) => text).join('')
+                  return paragraph.outerHTML
+                })
+                .join('')
+        editorState.html = html
+        editorState.calls.push(`setContent:${html}`)
       },
       focus: (position?: string) => editorState.calls.push(`focus:${position ?? ''}`)
     }
@@ -121,6 +131,11 @@ function defaultFetch(input: RequestInfo | URL, init?: RequestInit) {
   if (url === '/api/drafts' && init?.method === 'POST')
     return Promise.resolve(Response.json({ id: 9 }))
   return Promise.resolve(new Response(null))
+}
+
+async function selectFormat(user: ReturnType<typeof userEvent.setup>, name: string) {
+  await user.click(screen.getByRole('combobox', { name: 'Message format' }))
+  await user.click(screen.getByRole('option', { name }))
 }
 
 describe('Composer', () => {
@@ -272,14 +287,63 @@ describe('Composer', () => {
   it('switches between rich text and Markdown', async () => {
     const user = userEvent.setup()
     render(Composer)
-    await user.click(screen.getByRole('button', { name: 'Switch to markdown mode' }))
+    await selectFormat(user, 'Markdown')
     const markdown = screen.getByRole('textbox', { name: 'Markdown message body' })
     expect(markdown).toHaveValue('Initial body')
     await user.clear(markdown)
     await user.type(markdown, '**Bold**')
-    await user.click(screen.getByRole('button', { name: 'Switch to rich text mode' }))
+    await selectFormat(user, 'HTML')
     expect(screen.queryByRole('textbox', { name: 'Markdown message body' })).not.toBeInTheDocument()
     expect(editorState.calls.some((call) => call.includes('<strong>Bold</strong>'))).toBe(true)
+  })
+
+  it('keeps the source when switching between Text and Markdown and inserts it literally into HTML', async () => {
+    const user = userEvent.setup()
+    render(Composer)
+    await selectFormat(user, 'Text')
+    const source = screen.getByRole('textbox', { name: 'Plain text message body' })
+    expect(source).toHaveValue('Initial body')
+    expect(screen.queryByRole('button', { name: 'Bold' })).not.toBeInTheDocument()
+    await user.clear(source)
+    await user.type(source, '  <b>**Literal**</b>{Enter}{Enter}Next')
+
+    await selectFormat(user, 'Markdown')
+    expect(screen.getByRole('textbox', { name: 'Markdown message body' })).toHaveValue(
+      '  <b>**Literal**</b>\n\nNext'
+    )
+    await selectFormat(user, 'Text')
+    await selectFormat(user, 'HTML')
+    expect(editorState.html).toBe('<p>  &lt;b&gt;**Literal**&lt;/b&gt;</p><p></p><p>Next</p>')
+    expect(screen.getByRole('button', { name: 'Bold' })).toBeInTheDocument()
+  })
+
+  it('reopens a Text draft and sends its source with formatting and line breaks intact', async () => {
+    const user = userEvent.setup()
+    resetComposer({
+      draftId: 9,
+      initialHtml:
+        '<pre data-compose-text><span>\n  &lt;b&gt;**Literal**&lt;/b&gt;\n\nNext</span></pre>'
+    })
+    vi.mocked(fetch).mockImplementation((input, init) => {
+      if (String(input) === '/api/send') return Promise.resolve(Response.json({ jobId: 4 }))
+      return defaultFetch(input, init)
+    })
+    render(Composer)
+
+    const source = screen.getByRole('textbox', { name: 'Plain text message body' })
+    expect(source).toHaveValue('\n  <b>**Literal**</b>\n\nNext')
+    await user.click(screen.getByRole('button', { name: 'Send' }))
+
+    const sendRequest = vi
+      .mocked(fetch)
+      .mock.calls.find(([input]) => String(input) === '/api/send')?.[1]
+    const { html } = JSON.parse(String(sendRequest?.body)) as { html: string }
+    const template = document.createElement('template')
+    template.innerHTML = html
+    expect(template.content.querySelector('pre[data-compose-text]')?.textContent).toBe(
+      '\n  <b>**Literal**</b>\n\nNext'
+    )
+    expect(template.content.querySelector('b')).toBeNull()
   })
 
   it('applies and removes editor links', async () => {
