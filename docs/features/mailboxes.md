@@ -4,6 +4,9 @@ The worker discovers folders from every configured IMAP account and assigns comm
 Inbox, Sent, Drafts, Archive, Trash, and Spam from IMAP special-use metadata and folder names.
 Multi-account folder paths are namespaced by account so they remain distinct.
 
+After the worker syncs new incoming mail, the open mail list refreshes automatically. An in-app
+notification announces the arrival, and the list keeps your place if you've scrolled down.
+
 ## Sidebar organization
 
 Use **Settings > Mailboxes** to:

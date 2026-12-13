@@ -258,6 +258,7 @@ describe('demo mode configuration and mailbox data', () => {
       'configured',
       'hasError',
       'lastSyncedAt',
+      'lastMailReceivedAt',
       'errorMessage',
       'progress'
     ])

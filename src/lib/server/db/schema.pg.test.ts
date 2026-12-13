@@ -9,7 +9,14 @@ const tableColumns = {
   mailConfig: ['id', 'imapHost', 'smtpHost', 'preferences', 'updatedAt'],
   mailSignature: ['id', 'name', 'html', 'isDefault', 'createdAt', 'updatedAt'],
   openPgpKey: ['id', 'fingerprint', 'email', 'publicKey', 'isOwn'],
-  mailboxSync: ['mailbox', 'lastUid', 'uidValidity', 'highestModseq', 'historyComplete'],
+  mailboxSync: [
+    'mailbox',
+    'lastUid',
+    'uidValidity',
+    'highestModseq',
+    'historyComplete',
+    'lastMailReceivedAt'
+  ],
   mailboxCatalog: ['path', 'configId', 'remotePath', 'name', 'delimiter'],
   composedMailbox: ['id', 'name', 'slug', 'mailboxPaths', 'updatedAt'],
   syncRuntime: ['id', 'isSyncing', 'activeMailbox', 'lastError'],

@@ -337,6 +337,13 @@
       "when": 1789629079807,
       "tag": "0034_full_text_search",
       "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1797125739131,
+      "tag": "0035_last_mail_received_at",
+      "breakpoints": true
     }
   ]
 }

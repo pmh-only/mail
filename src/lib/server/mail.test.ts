@@ -483,8 +483,24 @@ test('reports non-demo configuration, sync progress, and persisted mailbox state
       }
     ],
     [
-      { mailbox: 'Archive', lastSyncedAt: new Date('2026-01-01T11:00:00Z'), lastError: 'timeout' },
-      { mailbox: 'Inbox', lastSyncedAt: new Date('2026-01-01T11:30:00Z'), lastError: null }
+      {
+        mailbox: 'Archive',
+        lastSyncedAt: new Date('2026-01-01T11:00:00Z'),
+        lastMailReceivedAt: new Date('2026-01-01T10:00:00Z'),
+        lastError: 'timeout'
+      },
+      {
+        mailbox: 'Inbox',
+        lastSyncedAt: new Date('2026-01-01T11:30:00Z'),
+        lastMailReceivedAt: new Date('2026-01-01T10:30:00Z'),
+        lastError: null
+      },
+      {
+        mailbox: 'Other Inbox',
+        lastSyncedAt: new Date('2026-01-01T11:15:00Z'),
+        lastMailReceivedAt: new Date('2026-01-01T09:30:00Z'),
+        lastError: null
+      }
     ],
     [{ isSyncing: false, activeMailbox: null, activeStored: 0, activeTotal: 0, lastError: null }],
     [
@@ -503,6 +519,7 @@ test('reports non-demo configuration, sync progress, and persisted mailbox state
     configured: true,
     hasError: false,
     lastSyncedAt: '2026-01-01T11:30:00.000Z',
+    lastMailReceivedAt: '2026-01-01T10:30:00.000Z',
     errorMessage: 'timeout',
     progress: { mailbox: 'Inbox', stored: 2, total: 5 }
   })
@@ -564,6 +581,12 @@ test('runs a non-demo mailbox sync through listing, catalog persistence, and STA
   assert.equal(syncConnection.status.mock.calls.length, 1)
   assert.equal(lock.release.mock.calls.length, 0)
   assert.equal(state.connections.length, 0)
+  assert.ok(
+    state.calls.every(
+      (call) =>
+        (call.values as { lastMailReceivedAt?: Date } | undefined)?.lastMailReceivedAt === undefined
+    )
+  )
   assert.ok(
     state.calls.some(
       (call) =>
@@ -1536,6 +1559,7 @@ test('reports missing configuration and short-circuits unread views for always-r
     configured: false,
     hasError: false,
     lastSyncedAt: null,
+    lastMailReceivedAt: null,
     errorMessage: null,
     progress: null
   })
@@ -2573,6 +2597,13 @@ test('syncs mixed new and cached messages, then filters and notifies for the new
     ['7:9', '8,7']
   )
   assert.deepEqual(state.filteredMessageIds, [['<second@example.test>', '<new@example.test>']])
+  assert.ok(
+    state.calls.some(
+      (call) =>
+        (call.values as { lastMailReceivedAt?: Date } | undefined)?.lastMailReceivedAt instanceof
+        Date
+    )
+  )
   assert.equal(state.upsertContacts.mock.calls.length, 2)
   assert.deepEqual(state.upsertContacts.mock.calls[1], [
     [
@@ -3263,6 +3294,7 @@ test('reports persisted runtime and mailbox failures in sync status summaries', 
     configured: true,
     hasError: true,
     lastSyncedAt: '2026-02-01T11:00:00.000Z',
+    lastMailReceivedAt: null,
     errorMessage: 'worker stopped',
     progress: null
   })
@@ -4199,6 +4231,7 @@ test('reports runtime and inbox sync errors with the appropriate persisted statu
     configured: true,
     hasError: true,
     lastSyncedAt: '2026-01-01T12:00:00.000Z',
+    lastMailReceivedAt: null,
     errorMessage: 'worker stopped',
     progress: null
   })
@@ -5268,6 +5301,7 @@ test('summarizes sync without a runtime row or any recorded sync timestamp', asy
     configured: true,
     hasError: false,
     lastSyncedAt: null,
+    lastMailReceivedAt: null,
     errorMessage: null,
     progress: null
   })
