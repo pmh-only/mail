@@ -123,6 +123,7 @@ export const mailboxSync = pgTable('mailbox_sync', {
   lastFetchedCount: integer('last_fetched_count').notNull().default(0),
   lastStoredCount: integer('last_stored_count').notNull().default(0),
   lastSyncedAt: timestamp('last_synced_at', { withTimezone: true, mode: 'date' }),
+  lastMailReceivedAt: timestamp('last_mail_received_at', { withTimezone: true, mode: 'date' }),
   lastError: text('last_error')
 })
 

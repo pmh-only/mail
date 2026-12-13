@@ -1122,6 +1122,7 @@ export function getDemoSyncSummary() {
     configured: true,
     hasError: false,
     lastSyncedAt: new Date().toISOString(),
+    lastMailReceivedAt: null,
     errorMessage: null,
     progress: null
   }

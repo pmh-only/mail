@@ -1350,6 +1350,8 @@ async function syncOneMailbox(
   let fetchedCount = 0
   let storedCount = 0
   let storedNewMessage = false
+  let isBackfill = !historyComplete
+  let lastMailReceivedAt: Date | undefined
   let requestCount = 0
   const touchedThreadKeys = new Set<string>()
 
@@ -1422,6 +1424,7 @@ async function syncOneMailbox(
         nextLastUid = 0
         failureLastUid = 0
         failureHistoryComplete = false
+        isBackfill = true
       }
 
       const range = newUidRange(nextLastUid, uidNext)
@@ -1750,6 +1753,10 @@ async function syncOneMailbox(
       clearInterval(keepaliveTimer)
     }
 
+    if (storedNewMessage && !isBackfill && !isAlwaysReadMailbox(mailboxPath)) {
+      lastMailReceivedAt = new Date()
+    }
+
     const lastReconciledAt = state?.lastReconciledAt?.getTime() ?? 0
     const shouldReconcile = force || Date.now() - lastReconciledAt >= FULL_RECONCILE_INTERVAL_MS
     if (shouldReconcile) {
@@ -1798,6 +1805,7 @@ async function syncOneMailbox(
       lastFetchedCount: fetchedCount,
       lastStoredCount: storedCount,
       lastSyncedAt: new Date(),
+      lastMailReceivedAt,
       lastError: null
     })
     return storedNewMessage
@@ -1832,6 +1840,7 @@ async function syncOneMailbox(
       lastFetchedCount: fetchedCount || (state?.lastFetchedCount ?? 0),
       lastStoredCount: storedCount || (state?.lastStoredCount ?? 0),
       lastSyncedAt: new Date(),
+      lastMailReceivedAt,
       lastError: errorMessage
     })
     throw error
@@ -1957,6 +1966,7 @@ export async function getSyncSummary(): Promise<{
   configured: boolean
   hasError: boolean
   lastSyncedAt: string | null
+  lastMailReceivedAt: string | null
   errorMessage: string | null
   progress: { mailbox: string; stored: number; total: number } | null
 }> {
@@ -1970,6 +1980,7 @@ export async function getSyncSummary(): Promise<{
       configured: false,
       hasError: false,
       lastSyncedAt: null,
+      lastMailReceivedAt: null,
       errorMessage: null,
       progress: null
     }
@@ -2001,12 +2012,17 @@ export async function getSyncSummary(): Promise<{
     if (!r.lastSyncedAt) return max
     return !max || r.lastSyncedAt > max ? r.lastSyncedAt : max
   }, null)
+  const latestMailReceivedAt = syncedRows.reduce((latest: Date | null, row) => {
+    const receivedAt = row.lastMailReceivedAt
+    return receivedAt && (!latest || receivedAt > latest) ? receivedAt : latest
+  }, null)
 
   const summary = {
     syncing: runtime?.isSyncing ?? false,
     configured: true,
     hasError,
     lastSyncedAt: latest?.toISOString() ?? null,
+    lastMailReceivedAt: latestMailReceivedAt?.toISOString() ?? null,
     errorMessage,
     progress:
       runtime?.isSyncing && runtime.activeMailbox

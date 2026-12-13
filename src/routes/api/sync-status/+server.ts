@@ -4,5 +4,5 @@ import { getSyncSummary } from '$lib/server/mail'
 
 export const GET: RequestHandler = async () => {
   const summary = await getSyncSummary()
-  return json(summary)
+  return json(summary, { headers: { 'cache-control': 'private, no-store' } })
 }

@@ -9,7 +9,11 @@
   import { errorMessageFromUnknown, readErrorMessage } from '$lib/http'
   import { trackAppLoading } from '$lib/loading.svelte'
   import { pathToSlug } from '$lib/mailbox'
-  import { MAILBOX_STATE_CHANGED_EVENT, notifyMailboxStateChanged } from '$lib/mailbox-state'
+  import {
+    MAILBOX_STATE_CHANGED_EVENT,
+    NEW_MAIL_RECEIVED,
+    notifyMailboxStateChanged
+  } from '$lib/mailbox-state'
   import { getSimplifiedModeSidebarActionContext } from '$lib/simplified-mode-context'
   import { page } from '$app/state'
   import { onMount, tick, untrack } from 'svelte'
@@ -82,6 +86,8 @@
     smtpJobId?: number | null
     openedAt?: string | null
   }
+
+  type MessagePage = { messages: Message[]; hasMore: boolean; total: number }
 
   type SavedSearch = {
     id: number
@@ -223,6 +229,7 @@
   let hasMore = $state(initialRouteListSeed?.hasMore ?? false)
   let isLoadingMore = $state(false)
   let isRefreshingList = $state(initialRouteListSeed === null)
+  let newMailRefreshPending = $state(false)
   let loadMoreError = $state<string | null>(null)
   let errorDialogMessage = $state<string | null>(null)
   let searchQuery = $state('')
@@ -449,18 +456,28 @@
     }, 300)
   })
 
-  async function fetchSearchResults(query: string, requestId = ++searchRequestId) {
+  async function fetchSearchResults(
+    query: string,
+    requestId = ++searchRequestId,
+    background = false
+  ) {
+    const isCurrentSearch = () => requestId === searchRequestId && query === searchQuery.trim()
+    if (!isCurrentSearch()) return
+
     isSearching = true
     try {
-      const response = await fetch(`/api/messages?q=${encodeURIComponent(query)}&limit=50`)
+      const response = await fetch(`/api/messages?q=${encodeURIComponent(query)}&limit=50`, {
+        cache: 'no-store'
+      })
       if (!response.ok) throw new Error('Search failed')
 
       const payload = (await response.json()) as { messages: Message[]; total: number }
-      if (requestId !== searchRequestId) return
-      searchResults = payload.messages
+      if (!isCurrentSearch()) return
+      if (background) replaceRefreshedRows(payload.messages, true)
+      else searchResults = payload.messages
       searchTotalCount = payload.total
     } catch {
-      if (requestId !== searchRequestId) return
+      if (!isCurrentSearch() || background) return
       searchResults = []
       searchTotalCount = 0
     } finally {
@@ -804,17 +821,65 @@
     return listViewport?.scrollTop ?? null
   }
 
-  function restoreListScrollTop(scrollTop: number | null) {
-    if (scrollTop === null) return
+  type ListScrollAnchor = { row: HTMLElement; offset: number }
+
+  function captureListAnchor(nextRows: Message[]): ListScrollAnchor | null {
+    const viewport = listViewport
+    if (!viewport || viewport.scrollTop <= 0 || viewport.clientHeight === 0) return null
+
+    const bounds = viewport.getBoundingClientRect()
+    const nextIds = new Set(nextRows.map((message) => message.id))
+    for (const message of listMessages) {
+      if (!nextIds.has(message.id)) continue
+      const row = rowEls.get(message.id)
+      if (!row) continue
+
+      const rowBounds = row.getBoundingClientRect()
+      if (rowBounds.bottom > bounds.top && rowBounds.top < bounds.bottom) {
+        return { row, offset: rowBounds.top - bounds.top }
+      }
+    }
+    return null
+  }
+
+  function restoreListScrollTop(scrollTop: number | null, anchor: ListScrollAnchor | null = null) {
+    const viewport = listViewport
+    if (scrollTop === null || !viewport) return
 
     const restoreId = ++listScrollRestoreId
 
     void tick().then(() => {
-      if (restoreId !== listScrollRestoreId || !listViewport) return
+      if (restoreId !== listScrollRestoreId || viewport !== listViewport) return
 
-      const maxScrollTop = Math.max(listViewport.scrollHeight - listViewport.clientHeight, 0)
-      listViewport.scrollTop = Math.min(scrollTop, maxScrollTop)
+      let nextScrollTop = scrollTop
+      if (anchor && viewport.contains(anchor.row)) {
+        const offset = anchor.row.getBoundingClientRect().top - viewport.getBoundingClientRect().top
+        nextScrollTop = viewport.scrollTop + offset - anchor.offset
+      }
+
+      const maxScrollTop = Math.max(viewport.scrollHeight - viewport.clientHeight, 0)
+      viewport.scrollTop = Math.min(nextScrollTop, maxScrollTop)
     })
+  }
+
+  function replaceRefreshedRows(nextRows: Message[], search = false) {
+    const isVisible = search === isSearchMode
+    const scrollTop = isVisible ? captureListScrollTop() : null
+    const anchor = isVisible ? captureListAnchor(nextRows) : null
+    const activeCard = isVisible && showSimplifiedMailboxView ? activeSimplifiedMessage : null
+
+    if (search) searchResults = nextRows
+    else messages = nextRows
+
+    if (activeCard) {
+      const index = simplifiedCards.findIndex(
+        (message) =>
+          message.id === activeCard.id ||
+          (!search && threadedMode && activeCard.threadId && message.threadId === activeCard.threadId)
+      )
+      if (index >= 0) simplifiedCardIndex = index
+    }
+    restoreListScrollTop(scrollTop, anchor)
   }
 
   function isCurrentMailboxPath(pathname: string) {
@@ -828,6 +893,7 @@
   ) {
     const startedAt = now()
     const scrollTop = captureListScrollTop()
+    listRequestId += 1
     loadedMailbox = mailbox
     lastKnownPageSize = seed.pageSize
     isRefreshingList = false
@@ -864,8 +930,12 @@
 
   async function readCachedList(reason = 'offline-cache') {
     if (!offlineUserKey || isSearchMode) return false
-    const cache = await readOfflineList(offlineUserKey, mailbox, threadedMode)
-    if (!cache) return false
+    const requestId = listRequestId
+    const requestMailbox = mailbox
+    const cache = await readOfflineList(offlineUserKey, requestMailbox, threadedMode)
+    if (!cache || requestId !== listRequestId || requestMailbox !== mailbox || isSearchMode) {
+      return false
+    }
     applyOfflineList(cache, reason)
     return true
   }
@@ -883,42 +953,59 @@
     })
   }
 
-  async function refreshVisibleListWindow(reason = 'unknown') {
+  async function refreshVisibleListWindow(reason = 'unknown', background = false) {
     if (isSearchMode) {
-      await fetchSearchResults(searchQuery.trim())
+      await fetchSearchResults(searchQuery.trim(), undefined, background)
       return
     }
 
     const startedAt = now()
     const requestMailbox = mailbox
-    const limit = currentWindowSize()
+    let limit = currentWindowSize()
     const requestId = ++listRequestId
-    const scrollTop = captureListScrollTop()
+    const isCurrentRequest = () => requestId === listRequestId && requestMailbox === mailbox
     isRefreshingList = true
 
+    const fetchWindow = async () => {
+      const rows = new Map<number, Message>()
+      let offset = 0
+      let page: MessagePage
+      do {
+        const response = await fetch(messagesUrl(offset, limit - offset), { cache: 'no-store' })
+        if (!response.ok) throw new Error('Failed to refresh message list.')
+        page = (await response.json()) as MessagePage
+        if (!isCurrentRequest()) return null
+
+        if (
+          offset === 0 &&
+          loadedCount > 0 &&
+          ((listViewport?.scrollTop ?? 0) > 0 || (showSimplifiedMailboxView && simplifiedCardIndex > 0))
+        ) {
+          // Leave room for new rows above the current viewport, including near the loaded edge.
+          limit += Math.min(lastKnownPageSize, Math.max(0, page.total - totalCount))
+        }
+        for (const message of page.messages) rows.set(message.id, message)
+        offset += page.messages.length
+      } while (offset < limit && page.hasMore && page.messages.length > 0)
+
+      return { messages: [...rows.values()], hasMore: page.hasMore, total: page.total, offset }
+    }
+
     try {
-      const response = await trackAppLoading(() => fetch(messagesUrl(0, limit)))
-      if (!response.ok) throw new Error('Failed to refresh message list.')
-
-      const payload = (await response.json()) as {
-        messages: Message[]
-        hasMore: boolean
-        total: number
-      }
-
-      if (requestId !== listRequestId) return
+      const payload = background ? await fetchWindow() : await trackAppLoading(fetchWindow)
+      if (!payload || !isCurrentRequest()) return
 
       loadedMailbox = requestMailbox
-      messages = payload.messages
+      replaceRefreshedRows(payload.messages)
       hasMore = payload.hasMore
-      loadedCount = payload.messages.length
+      loadedCount = payload.offset
       totalCount = payload.total
       loadMoreError = null
       void cacheCurrentList()
-      restoreListScrollTop(scrollTop)
     } catch {
-      if (requestId !== listRequestId) return
+      if (!isCurrentRequest() || background) return
       const restored = await readCachedList('refresh-failed')
+      if (!isCurrentRequest()) return
       loadMoreError = restored
         ? 'Showing cached messages because the network is unavailable.'
         : 'Failed to refresh message list.'
@@ -939,10 +1026,13 @@
   }
 
   async function loadMoreMessages() {
-    if (isLoadingMore || !hasMore) return
+    if (isLoadingMore || isRefreshingList || !hasMore) return
 
     const startedAt = now()
-    const offset = messages.length
+    const offset = loadedCount
+    const requestMailbox = mailbox
+    const requestId = listRequestId
+    const isCurrentRequest = () => requestId === listRequestId && requestMailbox === mailbox
     isLoadingMore = true
     loadMoreError = null
 
@@ -950,19 +1040,19 @@
       const response = await trackAppLoading(() => fetch(messagesUrl(offset, lastKnownPageSize)))
       if (!response.ok) throw new Error('Failed to load more messages.')
 
-      const payload = (await response.json()) as {
-        messages: Message[]
-        hasMore: boolean
-        total: number
-      }
+      const payload = (await response.json()) as MessagePage
+      if (!isCurrentRequest()) return
 
-      messages = [...messages, ...payload.messages]
+      const loadedIds = new Set(messages.map((message) => message.id))
+      messages = [...messages, ...payload.messages.filter((message) => !loadedIds.has(message.id))]
       hasMore = payload.hasMore
-      loadedCount = messages.length
+      loadedCount = offset + payload.messages.length
       totalCount = payload.total
       void cacheCurrentList()
     } catch (error) {
-      loadMoreError = error instanceof Error ? error.message : 'Failed to load more messages.'
+      if (isCurrentRequest()) {
+        loadMoreError = error instanceof Error ? error.message : 'Failed to load more messages.'
+      }
     } finally {
       logPerf('loadMoreMessages', {
         mailbox,
@@ -1728,6 +1818,13 @@
     })
   }
 
+  $effect(() => {
+    if (!newMailRefreshPending || !online || isRefreshingList || isLoadingMore || isSearching) return
+
+    newMailRefreshPending = false
+    untrack(() => void refreshVisibleListWindow(NEW_MAIL_RECEIVED, true))
+  })
+
   onMount(() => {
     keyboard.panel = 'list'
     online = navigator.onLine
@@ -1737,13 +1834,15 @@
     }
     window.addEventListener('online', updateOnline)
     window.addEventListener('offline', updateOnline)
-    const refreshAfterSend = (event: Event) => {
+    const onMailboxStateChanged = (event: Event) => {
       const reason = event instanceof CustomEvent ? String(event.detail?.reason ?? '') : ''
-      if (reason.startsWith('message-s') || reason.startsWith('send:')) {
+      if (reason === NEW_MAIL_RECEIVED) {
+        newMailRefreshPending = true
+      } else if (reason.startsWith('message-s') || reason.startsWith('send:')) {
         void refreshVisibleListWindow(reason)
       }
     }
-    window.addEventListener(MAILBOX_STATE_CHANGED_EVENT, refreshAfterSend)
+    window.addEventListener(MAILBOX_STATE_CHANGED_EVENT, onMailboxStateChanged)
     void cacheCurrentList()
     if (!online) void readCachedList('mount-offline')
 
@@ -1751,16 +1850,14 @@
 
     const intervalMs = refreshIntervalMs
     const interval = setInterval(() => {
-      if (document.visibilityState === 'visible') {
-        const startedAt = now()
-        logPerf('visibility interval refreshVisibleListWindow', { mailbox, intervalMs })
-        void refreshVisibleListWindow('visibility-interval').finally(() => {
-          logPerf('visibility interval refreshVisibleListWindow done', {
-            mailbox,
-            intervalMs,
-            ms: Math.round(now() - startedAt)
-          })
-        })
+      if (
+        document.visibilityState === 'visible' &&
+        online &&
+        !isRefreshingList &&
+        !isLoadingMore &&
+        !isSearching
+      ) {
+        void refreshVisibleListWindow('visibility-interval', true)
       }
     }, intervalMs)
 
@@ -1815,7 +1912,7 @@
     return () => {
       window.removeEventListener('online', updateOnline)
       window.removeEventListener('offline', updateOnline)
-      window.removeEventListener(MAILBOX_STATE_CHANGED_EVENT, refreshAfterSend)
+      window.removeEventListener(MAILBOX_STATE_CHANGED_EVENT, onMailboxStateChanged)
       clearInterval(interval)
       teardown()
     }
@@ -2109,7 +2206,7 @@
   }
 
   $effect(() => {
-    if (!sentinel) return
+    if (!sentinel || isRefreshingList) return
 
     const observer = new IntersectionObserver(
       (entries) => {

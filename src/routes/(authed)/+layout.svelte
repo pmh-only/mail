@@ -44,7 +44,11 @@
   import { errorMessageFromUnknown, readErrorMessage } from '$lib/http'
   import { afterNavigate, goto, invalidateAll, replaceState } from '$app/navigation'
   import { keyboard } from '$lib/keyboard.svelte'
-  import { MAILBOX_STATE_CHANGED_EVENT } from '$lib/mailbox-state'
+  import {
+    MAILBOX_STATE_CHANGED_EVENT,
+    NEW_MAIL_RECEIVED,
+    notifyMailboxStateChanged
+  } from '$lib/mailbox-state'
   import { clearOfflineCache } from '$lib/offline-cache'
   import { SvelteMap, SvelteSet } from 'svelte/reactivity'
   import { toast } from 'svelte-sonner'
@@ -66,6 +70,7 @@
     configured: boolean
     hasError: boolean
     lastSyncedAt: string | null
+    lastMailReceivedAt: string | null
     errorMessage: string | null
     progress: { mailbox: string; stored: number; total: number } | null
   }
@@ -386,6 +391,7 @@
   let savingSimplifiedView = $state(false)
   let viewportWidth = $state(1024)
   let syncPollTimer: ReturnType<typeof setTimeout> | null = null
+  let seenMailReceivedAt: string | undefined
   let offlineCacheClearedForSignedOut = false
 
   const isMobile = $derived(viewportWidth < 768)
@@ -513,11 +519,23 @@
     return 'Up to date'
   }
 
-  async function fetchSyncStatus(reason = 'unknown') {
+  async function fetchSyncStatus(reason = 'unknown', signal?: AbortSignal) {
     const startedAt = now()
     try {
-      const res = await fetch('/api/sync-status')
-      if (res.ok) sync = await res.json()
+      const res = await fetch('/api/sync-status', { signal })
+      if (!res.ok) return
+      const status = (await res.json()) as SyncStatus
+      if (signal?.aborted) return
+
+      sync = status
+      const receivedAt = status.lastMailReceivedAt ?? ''
+      // The first successful poll sets the baseline for this tab.
+      seenMailReceivedAt ??= receivedAt
+      if (document.visibilityState === 'visible' && receivedAt > seenMailReceivedAt) {
+        seenMailReceivedAt = receivedAt
+        toast('New mail arrived')
+        notifyMailboxStateChanged(NEW_MAIL_RECEIVED)
+      }
     } catch {
       // ignore
     } finally {
@@ -529,16 +547,12 @@
     }
   }
 
-  function scheduleNextSyncPoll() {
-    if (syncPollTimer) {
-      clearTimeout(syncPollTimer)
-      syncPollTimer = null
-    }
-
+  function scheduleNextSyncPoll(signal: AbortSignal) {
+    if (signal.aborted) return
     const delayMs = sync?.syncing ? 1000 : 5000
     syncPollTimer = setTimeout(() => {
-      void fetchSyncStatus('interval').finally(() => {
-        scheduleNextSyncPoll()
+      void fetchSyncStatus('interval', signal).finally(() => {
+        scheduleNextSyncPoll(signal)
       })
     }, delayMs)
   }
@@ -936,8 +950,14 @@
     logPerf('shell hydrated', { mailbox, ms: Math.round(now() - shellInitAt) })
     logPerf('mount background fetch kick-off', { mailbox })
     void refreshMailboxState('mount')
-    void fetchSyncStatus('mount').finally(() => {
-      scheduleNextSyncPoll()
+
+    const syncPoll = new AbortController()
+    const refreshSyncStatusWhenVisible = () => {
+      if (document.visibilityState === 'visible') void fetchSyncStatus('visible', syncPoll.signal)
+    }
+    document.addEventListener('visibilitychange', refreshSyncStatusWhenVisible)
+    void fetchSyncStatus('mount', syncPoll.signal).finally(() => {
+      scheduleNextSyncPoll(syncPoll.signal)
     })
     void fetchDrafts('mount')
     if (data.demoMode) pushNotifications.disable()
@@ -954,7 +974,7 @@
           ? event.detail.reason
           : 'mailbox-state-changed'
       void refreshMailboxState(reason)
-      void fetchDrafts(reason)
+      if (reason !== NEW_MAIL_RECEIVED) void fetchDrafts(reason)
     }
     window.addEventListener(MAILBOX_STATE_CHANGED_EVENT, onMailboxStateChanged)
 
@@ -968,6 +988,8 @@
     }, 30_000)
 
     return () => {
+      syncPoll.abort()
+      document.removeEventListener('visibilitychange', refreshSyncStatusWhenVisible)
       if (syncPollTimer) {
         clearTimeout(syncPollTimer)
         syncPollTimer = null
