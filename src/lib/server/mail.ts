@@ -859,31 +859,29 @@ async function replaceMailboxCatalog(mailboxes: ImapMailbox[]) {
   }
 
   const now = new Date()
-  if (mailboxes.length > 0) {
-    for (const mailbox of mailboxes) {
-      await db
-        .insert(mailboxCatalog)
-        .values({
-          path: mailbox.path,
+  for (const mailbox of mailboxes) {
+    await db
+      .insert(mailboxCatalog)
+      .values({
+        path: mailbox.path,
+        configId: mailbox.configId ?? null,
+        remotePath: mailbox.remotePath ?? null,
+        name: mailbox.name,
+        delimiter: mailbox.delimiter,
+        specialUse: mailbox.specialUse,
+        updatedAt: now
+      })
+      .onConflictDoUpdate({
+        target: mailboxCatalog.path,
+        set: {
+          name: mailbox.name,
           configId: mailbox.configId ?? null,
           remotePath: mailbox.remotePath ?? null,
-          name: mailbox.name,
           delimiter: mailbox.delimiter,
           specialUse: mailbox.specialUse,
           updatedAt: now
-        })
-        .onConflictDoUpdate({
-          target: mailboxCatalog.path,
-          set: {
-            name: mailbox.name,
-            configId: mailbox.configId ?? null,
-            remotePath: mailbox.remotePath ?? null,
-            delimiter: mailbox.delimiter,
-            specialUse: mailbox.specialUse,
-            updatedAt: now
-          }
-        })
-    }
+        }
+      })
   }
 }
 
