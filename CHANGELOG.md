@@ -1,5 +1,18 @@
 # Changelog
 
+## [4.3.0](https://github.com/pmh-only/mail/compare/v4.2.0...v4.3.0) (2026-12-25)
+
+
+### Features
+
+* **mailbox:** refresh mail list on new arrivals ([c7772a7](https://github.com/pmh-only/mail/commit/c7772a7af75dbf46aa51ae4febf1ec9e0b89a1f2))
+
+
+### Bug Fixes
+
+* **ci:** remove redundant mailbox catalog guard ([73954d2](https://github.com/pmh-only/mail/commit/73954d29b90b52814e1aa33712d58c5c2b030862))
+* **compose:** keep message format controls visible ([b03170e](https://github.com/pmh-only/mail/commit/b03170e8b782acbc4be50c2fda4486392dcf1bf7))
+
 ## [4.2.0](https://github.com/pmh-only/mail/compare/v4.1.0...v4.2.0) (2026-12-10)
 
 
